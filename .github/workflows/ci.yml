@@ -19,7 +19,7 @@ jobs:
           - os: windows-latest
           - os: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check formatting
         run: cargo fmt -- --check
       - name: Build
