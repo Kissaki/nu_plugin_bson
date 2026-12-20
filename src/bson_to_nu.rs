@@ -2,7 +2,7 @@ use bson::{Bson, Document};
 use nu_protocol::{Record, Span, Value};
 use std::io::{Cursor, Read};
 
-// TODO: Explore RawDocument and RawDocumentBut and raw bson crate
+// TODO: Explore RawDocument and RawDocumentBuf and raw bson crate
 
 // Possibly multiple
 pub fn parse_binary(val: &Vec<u8>) -> Vec<Document> {
