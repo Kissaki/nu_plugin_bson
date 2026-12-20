@@ -17,7 +17,9 @@ pub fn nu_value_to_bson(val: &Value) -> Bson {
         Value::Glob { val, .. } => Bson::String(val.to_string()),
         Value::Filesize { val, .. } => Bson::Int64(i64::from(*val)),
         Value::Duration { val, .. } => Bson::Int64(*val),
-        Value::Date { val, .. } => Bson::DateTime(bson::DateTime::from_chrono(*val)),
+        Value::Date { val, .. } => Bson::DateTime(bson::DateTime::from_millis(
+            val.timestamp().as_millisecond(),
+        )),
         Value::Range { val, .. } => Bson::String(val.to_string()),
         Value::Record { val, .. } => {
             let mut doc = Document::new();
