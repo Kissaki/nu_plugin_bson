@@ -1,6 +1,5 @@
 use bson::{Bson, Document};
 use nu_protocol::{Record, Span, Value};
-use std::collections::HashMap;
 use std::io::{Cursor, Read};
 
 // TODO: Explore RawDocument and RawDocumentBut and raw bson crate
@@ -37,13 +36,12 @@ pub fn convert_binary(val: &Vec<u8>) -> Vec<Value> {
 }
 
 pub fn convert_document(doc: &Document, span: Span) -> Value {
-    let mut map = HashMap::new();
+    let entries = doc
+        .iter()
+        .map(|(key, value)| (key.clone(), convert_value(value, span)))
+        .collect::<Vec<_>>();
 
-    for (key, value) in doc {
-        map.insert(key.clone(), convert_value(value, span));
-    }
-
-    let r = Record::from_iter(map);
+    let r = Record::from_iter(entries);
     Value::record(r, span)
 }
 
@@ -91,13 +89,12 @@ pub fn convert_array(arr: &[Bson], span: Span) -> Value {
 }
 
 pub fn convert_document2(doc: &Document) -> Value {
-    let mut map = HashMap::new();
+    let entries = doc
+        .iter()
+        .map(|(key, value)| (key.clone(), convert_value(value, Span::unknown())))
+        .collect::<Vec<_>>();
 
-    for (key, value) in doc {
-        map.insert(key.clone(), convert_value(value, Span::unknown()));
-    }
-
-    let r = Record::from_iter(map);
+    let r = Record::from_iter(entries);
     Value::record(r, Span::unknown())
 }
 
@@ -246,6 +243,24 @@ mod tests {
         let expected = rec(vec!["user"], vec![expected_nested], span);
 
         assert_eq!(convert_value(&bson, span), expected);
+    }
+
+    #[test]
+    fn bson_document_to_nu_preserves_field_order() {
+        let span = span();
+        let bson = Bson::Document(doc(vec![
+            ("z", Bson::Int64(1)),
+            ("a", Bson::Int64(2)),
+            ("m", Bson::Int64(3)),
+        ]));
+
+        let value = convert_value(&bson, span);
+        let Value::Record { val, .. } = value else {
+            panic!("expected a record");
+        };
+
+        let keys: Vec<String> = val.iter().map(|(key, _)| key.clone()).collect();
+        assert_eq!(keys, vec!["z", "a", "m"]);
     }
 
     #[test]
