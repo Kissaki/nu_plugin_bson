@@ -61,8 +61,25 @@ pub fn convert_value(val: &Bson, span: Span) -> Value {
             let bin = b.bytes.clone();
             Value::binary(bin, Span::unknown())
         }
+        Bson::DateTime(dt) => bson_datetime_to_value(*dt, span),
         // _ => Value::nothing(Span::unknown()),
         _ => panic!("Unhandled BSON type {}", val),
+    }
+}
+
+fn bson_datetime_to_value(dt: bson::DateTime, span: Span) -> Value {
+    let millis = dt.timestamp_millis();
+
+    match nu_protocol::DateTime::from_unix_millis(millis, nu_protocol::jiff::tz::Offset::UTC) {
+        Some(datetime) => Value::date(datetime, span),
+        None => Value::error(
+            nu_protocol::ShellError::Generic(nu_protocol::shell_error::generic::GenericError::new(
+                "BSON datetime out of range",
+                format!("BSON datetime {millis} ms cannot be represented as a Nushell date"),
+                span,
+            )),
+            span,
+        ),
     }
 }
 
@@ -98,6 +115,7 @@ pub fn convert_value2(val: &Bson) -> Value {
             let bin = b.bytes.clone();
             Value::binary(bin, Span::unknown())
         }
+        Bson::DateTime(dt) => bson_datetime_to_value(*dt, Span::unknown()),
         // _ => Value::nothing(Span::unknown()),
         _ => panic!("Unhandled BSON type {}", val),
     }
@@ -176,6 +194,38 @@ mod tests {
                 span
             ),
             Value::binary(vec![1, 2, 3, 4], Span::unknown())
+        );
+    }
+
+    fn expected_date(millis: i64, span: Span) -> Value {
+        Value::date(
+            nu_protocol::DateTime::UNIX_EPOCH
+                .checked_add_nanos(millis * 1_000_000)
+                .expect("valid timestamp"),
+            span,
+        )
+    }
+
+    #[test]
+    fn bson_datetime_to_nu() {
+        let span = span();
+        // 2024-01-02T03:04:05.678Z
+        let millis = 1_704_164_645_678;
+
+        assert_eq!(
+            convert_value(&Bson::DateTime(bson::DateTime::from_millis(millis)), span),
+            expected_date(millis, span)
+        );
+    }
+
+    #[test]
+    fn bson_datetime_before_epoch_to_nu() {
+        let span = span();
+        let millis = -1;
+
+        assert_eq!(
+            convert_value(&Bson::DateTime(bson::DateTime::from_millis(millis)), span),
+            expected_date(millis, span)
         );
     }
 
