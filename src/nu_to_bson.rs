@@ -50,6 +50,6 @@ pub fn nu_value_to_bson(val: &Value) -> Bson {
 }
 
 pub fn document_to_nubinary(doc: &Document) -> Value {
-    let b: Vec<u8> = bson::to_vec(&doc).unwrap();
+    let b: Vec<u8> = doc.to_vec().unwrap();
     Value::binary(b, Span::unknown())
 }
