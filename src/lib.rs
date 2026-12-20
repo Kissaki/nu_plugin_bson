@@ -4,6 +4,9 @@ mod from_bson;
 mod nu_to_bson;
 mod to_bson;
 
+#[cfg(test)]
+mod tests_common;
+
 use crate::from_bson::FromBson;
 use crate::to_bson::ToBson;
 

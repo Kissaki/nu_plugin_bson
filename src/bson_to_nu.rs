@@ -102,3 +102,174 @@ pub fn convert_value2(val: &Bson) -> Value {
         _ => panic!("Unhandled BSON type {}", val),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests_common::{rec, span};
+    use bson::Binary;
+    use bson::spec::BinarySubtype::Generic;
+
+    fn doc(fields: Vec<(&str, Bson)>) -> Document {
+        let mut doc = Document::new();
+        for (key, value) in fields {
+            doc.insert(key, value);
+        }
+        doc
+    }
+
+    #[test]
+    fn bson_int32_to_nu() {
+        let span = span();
+        assert_eq!(convert_value(&Bson::Int32(7), span), Value::int(7, span));
+    }
+
+    #[test]
+    fn bson_int64_to_nu() {
+        let span = span();
+        assert_eq!(convert_value(&Bson::Int64(9), span), Value::int(9, span));
+    }
+
+    #[test]
+    fn bson_double_to_nu() {
+        let span = span();
+        assert_eq!(
+            convert_value(&Bson::Double(1.25), span),
+            Value::float(1.25, span)
+        );
+    }
+
+    #[test]
+    fn bson_string_to_nu() {
+        let span = span();
+        assert_eq!(
+            convert_value(&Bson::String("s".to_owned()), span),
+            Value::string("s", span)
+        );
+    }
+
+    #[test]
+    fn bson_bool_to_nu() {
+        let span = span();
+        assert_eq!(
+            convert_value(&Bson::Boolean(false), span),
+            Value::bool(false, span)
+        );
+    }
+
+    #[test]
+    fn bson_null_to_nu() {
+        let span = span();
+        assert_eq!(convert_value(&Bson::Null, span), Value::nothing(span));
+    }
+
+    #[test]
+    fn bson_binary_to_nu() {
+        let span = span();
+        assert_eq!(
+            convert_value(
+                &Binary {
+                    subtype: Generic,
+                    bytes: vec![1, 2, 3, 4],
+                }
+                .into(),
+                span
+            ),
+            Value::binary(vec![1, 2, 3, 4], Span::unknown())
+        );
+    }
+
+    #[test]
+    fn bson_document_to_nu_record() {
+        let span = span();
+        let nested = doc(vec![
+            ("name", Bson::String("Alice".to_owned())),
+            ("age", Bson::Int64(30)),
+        ]);
+        let bson = Bson::Document(doc(vec![("user", Bson::Document(nested))]));
+
+        let expected_nested = rec(
+            vec!["name", "age"],
+            vec![Value::string("Alice", span), Value::int(30, span)],
+            span,
+        );
+        let expected = rec(vec!["user"], vec![expected_nested], span);
+
+        assert_eq!(convert_value(&bson, span), expected);
+    }
+
+    #[test]
+    fn bson_document_to_nu_object_record_semantics() {
+        // In Nushell/JSON terms this is an object; in Nushell it's a record.
+        let span = span();
+        let bson = Bson::Document(doc(vec![
+            ("k", Bson::String("v".to_owned())),
+            ("n", Bson::Int64(1)),
+            ("flag", Bson::Boolean(false)),
+        ]));
+
+        let expected = rec(
+            vec!["k", "n", "flag"],
+            vec![
+                Value::string("v", span),
+                Value::int(1, span),
+                Value::bool(false, span),
+            ],
+            span,
+        );
+
+        assert_eq!(convert_value(&bson, span), expected);
+    }
+
+    #[test]
+    fn bson_array_to_nu_list() {
+        let span = span();
+        let bson = Bson::Array(vec![
+            Bson::Int64(1),
+            Bson::String("two".to_owned()),
+            Bson::Boolean(true),
+            Bson::Null,
+        ]);
+
+        let expected = Value::list(
+            vec![
+                Value::int(1, span),
+                Value::string("two", span),
+                Value::bool(true, span),
+                Value::nothing(span),
+            ],
+            span,
+        );
+
+        assert_eq!(convert_value(&bson, span), expected);
+    }
+
+    #[test]
+    fn bson_array_of_documents_to_nu_table() {
+        let span = span();
+        let bson = Bson::Array(vec![
+            Bson::Document(doc(vec![
+                ("name", Bson::String("a".to_owned())),
+                ("score", Bson::Int64(10)),
+            ])),
+            Bson::Document(doc(vec![
+                ("name", Bson::String("b".to_owned())),
+                ("score", Bson::Int64(20)),
+            ])),
+        ]);
+
+        let row1 = rec(
+            vec!["name", "score"],
+            vec![Value::string("a", span), Value::int(10, span)],
+            span,
+        );
+        let row2 = rec(
+            vec!["name", "score"],
+            vec![Value::string("b", span), Value::int(20, span)],
+            span,
+        );
+        let expected = Value::list(vec![row1, row2], span);
+
+        assert_eq!(convert_value(&bson, span), expected);
+    }
+}
