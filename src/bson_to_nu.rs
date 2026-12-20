@@ -57,7 +57,7 @@ pub fn convert_value(val: &Bson, span: Span) -> Value {
         Bson::Null => Value::nothing(span),
         Bson::Binary(b) => {
             let bin = b.bytes.clone();
-            Value::binary(bin, Span::unknown())
+            Value::binary(bin, span)
         }
         Bson::DateTime(dt) => bson_datetime_to_value(*dt, span),
         // _ => Value::nothing(Span::unknown()),
@@ -190,7 +190,7 @@ mod tests {
                 .into(),
                 span
             ),
-            Value::binary(vec![1, 2, 3, 4], Span::unknown())
+            Value::binary(vec![1, 2, 3, 4], span)
         );
     }
 

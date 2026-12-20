@@ -5,7 +5,7 @@ use nu_protocol::{Span, Value};
 pub fn nu_value_to_nu_bson_binary(val: &Value) -> Value {
     let bson = nu_value_to_bson(val);
     let doc = bson.as_document().unwrap();
-    document_to_nubinary(doc)
+    document_to_nubinary(doc, val.span())
 }
 
 pub fn nu_value_to_bson(val: &Value) -> Bson {
@@ -49,9 +49,9 @@ pub fn nu_value_to_bson(val: &Value) -> Bson {
     }
 }
 
-pub fn document_to_nubinary(doc: &Document) -> Value {
+pub fn document_to_nubinary(doc: &Document, span: Span) -> Value {
     let b: Vec<u8> = doc.to_vec().unwrap();
-    Value::binary(b, Span::unknown())
+    Value::binary(b, span)
 }
 
 #[cfg(test)]
@@ -218,7 +218,7 @@ mod tests {
         let mut doc = Document::new();
         doc.insert("x", Bson::Int32(1));
 
-        let encoded = document_to_nubinary(&doc);
+        let encoded = document_to_nubinary(&doc, span());
         let bytes = encoded.as_binary().expect("binary").to_vec();
         assert_eq!(Document::from_reader(Cursor::new(bytes)).unwrap(), doc);
     }
