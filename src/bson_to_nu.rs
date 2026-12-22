@@ -1,7 +1,11 @@
 use bson::{Bson, Document};
-use nu_protocol::{Record, Span, Value};
+use nu_protocol::{LabeledError, Record, Span, Value};
 
 // TODO: Explore RawDocument and RawDocumentBuf and raw bson crate
+
+pub(crate) fn bson_parse_error(error: bson::error::Error, span: Span) -> LabeledError {
+    LabeledError::new("Failed to parse BSON").with_label(error.to_string(), span)
+}
 
 pub fn convert_document(doc: &Document, span: Span) -> Value {
     let entries = doc

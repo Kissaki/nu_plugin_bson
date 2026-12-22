@@ -1,6 +1,6 @@
 use crate::BsonPlugin;
-use crate::bson_to_nu::convert_document;
-use bson::Document;
+use crate::bson_to_nu::{bson_parse_error, convert_document};
+use bson::{Document, RawDocument};
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
     Category, LabeledError, ListStream, PipelineData, Signals, Signature, Type, Value,
@@ -53,22 +53,12 @@ impl PluginCommand for FromBson {
             }
             PipelineData::Value(value, pipeline_metadata) => match value {
                 Value::Binary { val, .. } => {
-                    match bson::RawDocumentBuf::from_bytes(val.to_vec()) {
-                        Ok(doc_buf) => match bson::Document::try_from(doc_buf) {
-                            Ok(doc) => {
-                                let value = convert_document(&doc, call.head);
-                                let b = PipelineData::Value(value, pipeline_metadata);
-                                Ok(b)
-                            }
-                            Err(e) => Err(LabeledError::new("Failed to parse BSON")
-                                .with_label(format!("BSON parsing error: {}", e), call.head)),
-                        },
-                        Err(e) => Err(LabeledError::new("Failed to parse BSON")
-                            .with_label(format!("BSON parsing error: {}", e), call.head)),
-                    }
-                    //let a = crate::bson_to_nu::convert_binary(&val);
-                    // let b = PipelineData::Value(doc, Span::unknown());
-                    // Ok(b)
+                    let doc = RawDocument::from_bytes(&val)
+                        .and_then(Document::try_from)
+                        .map_err(|error| bson_parse_error(error, call.head))?;
+                    let value = convert_document(&doc, call.head);
+
+                    Ok(PipelineData::Value(value, pipeline_metadata))
                 }
                 value => Err(
                     LabeledError::new("Can only parse binary value as BSON").with_label(
