@@ -1,39 +1,7 @@
 use bson::{Bson, Document};
 use nu_protocol::{Record, Span, Value};
-use std::io::{Cursor, Read};
 
 // TODO: Explore RawDocument and RawDocumentBuf and raw bson crate
-
-// Possibly multiple
-pub fn parse_binary(val: &Vec<u8>) -> Vec<Document> {
-    let mut docs: Vec<Document> = Vec::new();
-
-    // let raw = RawDocumentBuf::from_bytes(val).unwrap();
-    // println!("{:?}", raw);
-    // let doc = Document::try_from(raw).unwrap();
-    // docs.push(doc);
-    // docs
-
-    let mut cursor = Cursor::new(val);
-
-    // TODO: Should handle/forward Err
-    while let Ok(doc) = Document::from_reader(cursor.by_ref()) {
-        docs.push(doc);
-    }
-
-    docs
-}
-
-pub fn convert_binary(val: &Vec<u8>) -> Vec<Value> {
-    let span = Span::unknown();
-
-    let mapped: Vec<Value> = parse_binary(val)
-        .iter()
-        .map(|doc| convert_document(doc, span))
-        .collect();
-
-    Vec::from_iter(mapped)
-}
 
 pub fn convert_document(doc: &Document, span: Span) -> Value {
     let entries = doc
