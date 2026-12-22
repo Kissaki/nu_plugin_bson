@@ -88,36 +88,6 @@ pub fn convert_array(arr: &[Bson], span: Span) -> Value {
     )
 }
 
-pub fn convert_document2(doc: &Document) -> Value {
-    let entries = doc
-        .iter()
-        .map(|(key, value)| (key.clone(), convert_value(value, Span::unknown())))
-        .collect::<Vec<_>>();
-
-    let r = Record::from_iter(entries);
-    Value::record(r, Span::unknown())
-}
-
-pub fn convert_value2(val: &Bson) -> Value {
-    match val {
-        Bson::Document(doc) => convert_document(doc, Span::unknown()),
-        Bson::Array(inner_arr) => convert_array(inner_arr, Span::unknown()),
-        Bson::String(s) => Value::string(s.clone(), Span::unknown()),
-        Bson::Int32(i) => Value::int(*i as i64, Span::unknown()),
-        Bson::Int64(i) => Value::int(*i, Span::unknown()),
-        Bson::Double(d) => Value::float(*d, Span::unknown()),
-        Bson::Boolean(b) => Value::bool(*b, Span::unknown()),
-        Bson::Null => Value::nothing(Span::unknown()),
-        Bson::Binary(b) => {
-            let bin = b.bytes.clone();
-            Value::binary(bin, Span::unknown())
-        }
-        Bson::DateTime(dt) => bson_datetime_to_value(*dt, Span::unknown()),
-        // _ => Value::nothing(Span::unknown()),
-        _ => panic!("Unhandled BSON type {}", val),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
