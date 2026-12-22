@@ -70,16 +70,16 @@ impl PluginCommand for FromBson {
                     // let b = PipelineData::Value(doc, Span::unknown());
                     // Ok(b)
                 }
-                _ => Err(
+                value => Err(
                     LabeledError::new("Can only parse binary value as BSON").with_label(
                         format!("requires binary input; got {}", value.get_type()),
                         call.head,
                     ),
                 ),
             },
-            _ => Err(
+            value => Err(
                 LabeledError::new("Can only parse byte stream as BSON").with_label(
-                    format!("requires binary input; got {}", input.get_type()),
+                    format!("requires binary input; got {}", value.get_type()),
                     call.head,
                 ),
             ),
