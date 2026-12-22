@@ -11,11 +11,20 @@ pub fn convert_document(doc: &Document, span: Span) -> Result<Value, LabeledErro
     let entries = doc
         .iter()
         .map(|(key, value)| -> Result<(String, Value), LabeledError> {
-            Ok((key.clone(), convert_value(value, span)?))
+            let value = convert_value(value, span).map_err(|error| with_key(error, key))?;
+            Ok((key.clone(), value))
         })
         .collect::<Result<Vec<_>, LabeledError>>()?;
 
     Ok(Value::record(Record::from_iter(entries), span))
+}
+
+/// Prefix the error labels with the key. Nested keys add up to a path.
+fn with_key(mut error: LabeledError, key: &str) -> LabeledError {
+    for label in error.labels.iter_mut() {
+        label.text = format!("{key}: {}", label.text);
+    }
+    error
 }
 
 pub fn convert_value(val: &Bson, span: Span) -> Result<Value, LabeledError> {
@@ -184,6 +193,21 @@ mod tests {
     #[test]
     fn out_of_range_bson_datetime_returns_error() {
         assert!(convert_value(&Bson::DateTime(bson::DateTime::MIN), span()).is_err());
+    }
+
+    #[test]
+    fn conversion_error_includes_key_path() {
+        let nested = doc(vec![("id", Bson::Symbol("x".to_owned()))]);
+        let bson = Bson::Document(doc(vec![(
+            "users",
+            Bson::Array(vec![Bson::Document(nested)]),
+        )]));
+
+        let error = convert_value(&bson, span()).unwrap_err();
+        assert_eq!(
+            error.labels[0].text,
+            "users: id: Cannot convert BSON type Symbol to a Nushell value"
+        );
     }
 
     #[test]
