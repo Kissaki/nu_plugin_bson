@@ -3,7 +3,7 @@ use crate::bson_to_nu::convert_document;
 use bson::Document;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
-    Category, LabeledError, ListStream, PipelineData, Reader, Signals, Signature, Type, Value,
+    Category, LabeledError, ListStream, PipelineData, Signals, Signature, Type, Value,
 };
 use std::io::Read;
 
@@ -36,7 +36,7 @@ impl PluginCommand for FromBson {
         match input {
             PipelineData::Empty => Ok(input),
             PipelineData::ByteStream(byte_stream, _pipeline_metadata) => {
-                let mut reader: Reader = byte_stream.reader().unwrap();
+                let mut reader = byte_stream.reader().unwrap();
 
                 let mut docs: Vec<Document> = Vec::new();
                 while let Ok(doc) = Document::from_reader(reader.by_ref()) {
