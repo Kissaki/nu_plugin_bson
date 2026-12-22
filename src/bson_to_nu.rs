@@ -29,7 +29,7 @@ pub fn convert_value(val: &Bson, span: Span) -> Result<Value, LabeledError> {
         Bson::Boolean(b) => Ok(Value::bool(*b, span)),
         Bson::Null => Ok(Value::nothing(span)),
         Bson::Binary(b) => Ok(Value::binary(b.bytes.clone(), span)),
-        Bson::DateTime(dt) => Ok(bson_datetime_to_value(*dt, span)),
+        Bson::DateTime(dt) => bson_datetime_to_value(*dt, span),
         _ => Err(LabeledError::new("Unsupported BSON type").with_label(
             format!(
                 "Cannot convert BSON type {:?} to a Nushell value",
@@ -40,20 +40,19 @@ pub fn convert_value(val: &Bson, span: Span) -> Result<Value, LabeledError> {
     }
 }
 
-fn bson_datetime_to_value(dt: bson::DateTime, span: Span) -> Value {
+fn bson_datetime_to_value(dt: bson::DateTime, span: Span) -> Result<Value, LabeledError> {
     let millis = dt.timestamp_millis();
 
-    match nu_protocol::DateTime::from_unix_millis(millis, nu_protocol::jiff::tz::Offset::UTC) {
-        Some(datetime) => Value::date(datetime, span),
-        None => Value::error(
-            nu_protocol::ShellError::Generic(nu_protocol::shell_error::generic::GenericError::new(
-                "BSON datetime out of range",
-                format!("BSON datetime {millis} ms cannot be represented as a Nushell date"),
-                span,
-            )),
+    let Some(datetime) =
+        nu_protocol::DateTime::from_unix_millis(millis, nu_protocol::jiff::tz::Offset::UTC)
+    else {
+        return Err(LabeledError::new("BSON datetime out of range").with_label(
+            format!("BSON datetime {millis} ms cannot be represented as a Nushell date"),
             span,
-        ),
-    }
+        ));
+    };
+
+    Ok(Value::date(datetime, span))
 }
 
 pub fn convert_array(arr: &[Bson], span: Span) -> Result<Value, LabeledError> {
@@ -180,6 +179,11 @@ mod tests {
     #[test]
     fn unsupported_bson_type_returns_error() {
         assert!(convert_value(&Bson::Symbol("x".to_owned()), span()).is_err());
+    }
+
+    #[test]
+    fn out_of_range_bson_datetime_returns_error() {
+        assert!(convert_value(&Bson::DateTime(bson::DateTime::MIN), span()).is_err());
     }
 
     #[test]
