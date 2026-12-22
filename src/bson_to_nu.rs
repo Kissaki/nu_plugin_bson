@@ -7,28 +7,36 @@ pub(crate) fn bson_parse_error(error: bson::error::Error, span: Span) -> Labeled
     LabeledError::new("Failed to parse BSON").with_label(error.to_string(), span)
 }
 
-pub fn convert_document(doc: &Document, span: Span) -> Value {
+pub fn convert_document(doc: &Document, span: Span) -> Result<Value, LabeledError> {
     let entries = doc
         .iter()
-        .map(|(key, value)| (key.clone(), convert_value(value, span)))
-        .collect::<Vec<_>>();
+        .map(|(key, value)| -> Result<(String, Value), LabeledError> {
+            Ok((key.clone(), convert_value(value, span)?))
+        })
+        .collect::<Result<Vec<_>, LabeledError>>()?;
 
-    Value::record(Record::from_iter(entries), span)
+    Ok(Value::record(Record::from_iter(entries), span))
 }
 
-pub fn convert_value(val: &Bson, span: Span) -> Value {
+pub fn convert_value(val: &Bson, span: Span) -> Result<Value, LabeledError> {
     match val {
         Bson::Document(doc) => convert_document(doc, span),
         Bson::Array(inner_arr) => convert_array(inner_arr, span),
-        Bson::String(s) => Value::string(s.clone(), span),
-        Bson::Int32(i) => Value::int(*i as i64, span),
-        Bson::Int64(i) => Value::int(*i, span),
-        Bson::Double(d) => Value::float(*d, span),
-        Bson::Boolean(b) => Value::bool(*b, span),
-        Bson::Null => Value::nothing(span),
-        Bson::Binary(b) => Value::binary(b.bytes.clone(), span),
-        Bson::DateTime(dt) => bson_datetime_to_value(*dt, span),
-        _ => panic!("Unhandled BSON type {}", val),
+        Bson::String(s) => Ok(Value::string(s.clone(), span)),
+        Bson::Int32(i) => Ok(Value::int(*i as i64, span)),
+        Bson::Int64(i) => Ok(Value::int(*i, span)),
+        Bson::Double(d) => Ok(Value::float(*d, span)),
+        Bson::Boolean(b) => Ok(Value::bool(*b, span)),
+        Bson::Null => Ok(Value::nothing(span)),
+        Bson::Binary(b) => Ok(Value::binary(b.bytes.clone(), span)),
+        Bson::DateTime(dt) => Ok(bson_datetime_to_value(*dt, span)),
+        _ => Err(LabeledError::new("Unsupported BSON type").with_label(
+            format!(
+                "Cannot convert BSON type {:?} to a Nushell value",
+                val.element_type()
+            ),
+            span,
+        )),
     }
 }
 
@@ -48,11 +56,13 @@ fn bson_datetime_to_value(dt: bson::DateTime, span: Span) -> Value {
     }
 }
 
-pub fn convert_array(arr: &[Bson], span: Span) -> Value {
-    Value::list(
-        arr.iter().map(|value| convert_value(value, span)).collect(),
-        span,
-    )
+pub fn convert_array(arr: &[Bson], span: Span) -> Result<Value, LabeledError> {
+    let values = arr
+        .iter()
+        .map(|value| convert_value(value, span))
+        .collect::<Result<Vec<_>, LabeledError>>()?;
+
+    Ok(Value::list(values, span))
 }
 
 #[cfg(test)]
@@ -70,23 +80,27 @@ mod tests {
         doc
     }
 
+    fn converted(val: &Bson, span: Span) -> Value {
+        convert_value(val, span).expect("conversion should succeed")
+    }
+
     #[test]
     fn bson_int32_to_nu() {
         let span = span();
-        assert_eq!(convert_value(&Bson::Int32(7), span), Value::int(7, span));
+        assert_eq!(converted(&Bson::Int32(7), span), Value::int(7, span));
     }
 
     #[test]
     fn bson_int64_to_nu() {
         let span = span();
-        assert_eq!(convert_value(&Bson::Int64(9), span), Value::int(9, span));
+        assert_eq!(converted(&Bson::Int64(9), span), Value::int(9, span));
     }
 
     #[test]
     fn bson_double_to_nu() {
         let span = span();
         assert_eq!(
-            convert_value(&Bson::Double(1.25), span),
+            converted(&Bson::Double(1.25), span),
             Value::float(1.25, span)
         );
     }
@@ -95,7 +109,7 @@ mod tests {
     fn bson_string_to_nu() {
         let span = span();
         assert_eq!(
-            convert_value(&Bson::String("s".to_owned()), span),
+            converted(&Bson::String("s".to_owned()), span),
             Value::string("s", span)
         );
     }
@@ -104,7 +118,7 @@ mod tests {
     fn bson_bool_to_nu() {
         let span = span();
         assert_eq!(
-            convert_value(&Bson::Boolean(false), span),
+            converted(&Bson::Boolean(false), span),
             Value::bool(false, span)
         );
     }
@@ -112,14 +126,14 @@ mod tests {
     #[test]
     fn bson_null_to_nu() {
         let span = span();
-        assert_eq!(convert_value(&Bson::Null, span), Value::nothing(span));
+        assert_eq!(converted(&Bson::Null, span), Value::nothing(span));
     }
 
     #[test]
     fn bson_binary_to_nu() {
         let span = span();
         assert_eq!(
-            convert_value(
+            converted(
                 &Binary {
                     subtype: Generic,
                     bytes: vec![1, 2, 3, 4],
@@ -147,7 +161,7 @@ mod tests {
         let millis = 1_704_164_645_678;
 
         assert_eq!(
-            convert_value(&Bson::DateTime(bson::DateTime::from_millis(millis)), span),
+            converted(&Bson::DateTime(bson::DateTime::from_millis(millis)), span),
             expected_date(millis, span)
         );
     }
@@ -158,9 +172,14 @@ mod tests {
         let millis = -1;
 
         assert_eq!(
-            convert_value(&Bson::DateTime(bson::DateTime::from_millis(millis)), span),
+            converted(&Bson::DateTime(bson::DateTime::from_millis(millis)), span),
             expected_date(millis, span)
         );
+    }
+
+    #[test]
+    fn unsupported_bson_type_returns_error() {
+        assert!(convert_value(&Bson::Symbol("x".to_owned()), span()).is_err());
     }
 
     #[test]
@@ -179,7 +198,7 @@ mod tests {
         );
         let expected = rec(vec!["user"], vec![expected_nested], span);
 
-        assert_eq!(convert_value(&bson, span), expected);
+        assert_eq!(converted(&bson, span), expected);
     }
 
     #[test]
@@ -191,7 +210,7 @@ mod tests {
             ("m", Bson::Int64(3)),
         ]));
 
-        let value = convert_value(&bson, span);
+        let value = converted(&bson, span);
         let Value::Record { val, .. } = value else {
             panic!("expected a record");
         };
@@ -220,7 +239,7 @@ mod tests {
             span,
         );
 
-        assert_eq!(convert_value(&bson, span), expected);
+        assert_eq!(converted(&bson, span), expected);
     }
 
     #[test]
@@ -243,7 +262,7 @@ mod tests {
             span,
         );
 
-        assert_eq!(convert_value(&bson, span), expected);
+        assert_eq!(converted(&bson, span), expected);
     }
 
     #[test]
@@ -272,6 +291,6 @@ mod tests {
         );
         let expected = Value::list(vec![row1, row2], span);
 
-        assert_eq!(convert_value(&bson, span), expected);
+        assert_eq!(converted(&bson, span), expected);
     }
 }

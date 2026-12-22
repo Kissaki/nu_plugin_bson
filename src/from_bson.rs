@@ -48,7 +48,7 @@ impl PluginCommand for FromBson {
                 let values = docs
                     .iter()
                     .map(|doc| convert_document(doc, call.head))
-                    .collect::<Vec<_>>();
+                    .collect::<Result<Vec<_>, LabeledError>>()?;
 
                 let out_stream = ListStream::new(values.into_iter(), call.head, Signals::empty());
                 Ok(PipelineData::ListStream(out_stream, None))
@@ -58,7 +58,7 @@ impl PluginCommand for FromBson {
                     let doc = RawDocument::from_bytes(&val)
                         .and_then(Document::try_from)
                         .map_err(|error| bson_parse_error(error, call.head))?;
-                    let value = convert_document(&doc, call.head);
+                    let value = convert_document(&doc, call.head)?;
 
                     Ok(PipelineData::Value(value, pipeline_metadata))
                 }
