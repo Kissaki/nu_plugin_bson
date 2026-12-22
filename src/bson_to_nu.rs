@@ -13,8 +13,7 @@ pub fn convert_document(doc: &Document, span: Span) -> Value {
         .map(|(key, value)| (key.clone(), convert_value(value, span)))
         .collect::<Vec<_>>();
 
-    let r = Record::from_iter(entries);
-    Value::record(r, span)
+    Value::record(Record::from_iter(entries), span)
 }
 
 pub fn convert_value(val: &Bson, span: Span) -> Value {
@@ -27,10 +26,7 @@ pub fn convert_value(val: &Bson, span: Span) -> Value {
         Bson::Double(d) => Value::float(*d, span),
         Bson::Boolean(b) => Value::bool(*b, span),
         Bson::Null => Value::nothing(span),
-        Bson::Binary(b) => {
-            let bin = b.bytes.clone();
-            Value::binary(bin, span)
-        }
+        Bson::Binary(b) => Value::binary(b.bytes.clone(), span),
         Bson::DateTime(dt) => bson_datetime_to_value(*dt, span),
         _ => panic!("Unhandled BSON type {}", val),
     }
