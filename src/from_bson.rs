@@ -51,13 +51,13 @@ impl PluginCommand for FromBson {
                 let out_stream = ListStream::new(values.into_iter(), call.head, Signals::empty());
                 Ok(PipelineData::ListStream(out_stream, None))
             }
-            PipelineData::Value(value, _pipeline_metadata) => match value {
+            PipelineData::Value(value, pipeline_metadata) => match value {
                 Value::Binary { val, .. } => {
                     match bson::RawDocumentBuf::from_bytes(val.to_vec()) {
                         Ok(doc_buf) => match bson::Document::try_from(doc_buf) {
                             Ok(doc) => {
                                 let value = convert_document(&doc, call.head);
-                                let b = PipelineData::Value(value, _pipeline_metadata);
+                                let b = PipelineData::Value(value, pipeline_metadata);
                                 Ok(b)
                             }
                             Err(e) => Err(LabeledError::new("Failed to parse BSON")
