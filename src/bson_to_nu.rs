@@ -28,7 +28,6 @@ pub fn convert_value(val: &Bson, span: Span) -> Value {
             Value::binary(bin, span)
         }
         Bson::DateTime(dt) => bson_datetime_to_value(*dt, span),
-        // _ => Value::nothing(Span::unknown()),
         _ => panic!("Unhandled BSON type {}", val),
     }
 }
