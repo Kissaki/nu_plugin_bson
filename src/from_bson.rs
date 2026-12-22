@@ -36,7 +36,9 @@ impl PluginCommand for FromBson {
         match input {
             PipelineData::Empty => Ok(input),
             PipelineData::ByteStream(byte_stream, _pipeline_metadata) => {
-                let mut reader = byte_stream.reader().unwrap();
+                let Some(mut reader) = byte_stream.reader() else {
+                    return Ok(PipelineData::Empty);
+                };
 
                 let mut docs: Vec<Document> = Vec::new();
                 while let Ok(doc) = Document::from_reader(reader.by_ref()) {
