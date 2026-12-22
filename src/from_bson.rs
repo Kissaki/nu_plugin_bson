@@ -1,9 +1,9 @@
 use crate::BsonPlugin;
-use crate::bson_to_nu::convert_document2;
+use crate::bson_to_nu::convert_document;
 use bson::Document;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand};
 use nu_protocol::{
-    Category, LabeledError, ListStream, PipelineData, Reader, Signals, Signature, Span, Type, Value,
+    Category, LabeledError, ListStream, PipelineData, Reader, Signals, Signature, Type, Value,
 };
 use std::io::Read;
 
@@ -43,10 +43,12 @@ impl PluginCommand for FromBson {
                     docs.push(doc);
                 }
 
-                let values: Vec<Value> = docs.iter().map(convert_document2).collect();
+                let values = docs
+                    .iter()
+                    .map(|doc| convert_document(doc, call.head))
+                    .collect::<Vec<_>>();
 
-                let out_stream =
-                    ListStream::new(values.into_iter(), Span::unknown(), Signals::empty());
+                let out_stream = ListStream::new(values.into_iter(), call.head, Signals::empty());
                 Ok(PipelineData::ListStream(out_stream, None))
             }
             PipelineData::Value(value, _pipeline_metadata) => match value {
@@ -54,7 +56,7 @@ impl PluginCommand for FromBson {
                     match bson::RawDocumentBuf::from_bytes(val.to_vec()) {
                         Ok(doc_buf) => match bson::Document::try_from(doc_buf) {
                             Ok(doc) => {
-                                let value = convert_document2(&doc);
+                                let value = convert_document(&doc, call.head);
                                 let b = PipelineData::Value(value, _pipeline_metadata);
                                 Ok(b)
                             }
